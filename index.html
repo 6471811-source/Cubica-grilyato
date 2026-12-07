@@ -839,6 +839,19 @@ if(isTile1200){
   // самая узкая полоса подрезки у стены (между стеной и крайней несущей)
   for(const band of bands){ if(band.isEdge){ const h=band.y1-band.y0; if(h<minEdgeStrip) minEdgeStrip=h; } }
 }
+// Плит 600×600 в помещении произвольной формы: считаем только ячейки, которые реально попали в контур
+let tiles600Count=null;
+if(poly && tileMode==='600'){
+  let n600=0; const NS=12;
+  for(const tl of tiles){
+    let hit=false;
+    for(let a=0;a<NS&&!hit;a++) for(let b=0;b<NS;b++){
+      if(insideRoom(tl.x0+(a+0.5)*tl.w/NS, tl.y0+(b+0.5)*tl.h/NS)){ hit=true; break; }
+    }
+    if(hit) n600++;
+  }
+  tiles600Count=n600;
+}
 let excludedOnWall=0;
 for(let i=items.length-1;i>=0;i--) if(itemOnWall(items[i])){items.splice(i,1);excludedOnWall++;}
 function rectSegClip(x1,y1,x2,y2){
@@ -899,8 +912,8 @@ if(onWall) continue;
 beamsInRoom.push(yb);
 }
 return {phase,bcL,bcW,xS,yS,jMin,jMax,kMin,kMax,vX,beams,tea600Y,bands,items,tiles,tileMode,
-tiles1200Count,minEdgeStrip,
-n3600,n1200,n600,n600Side,beamsInRoom,warnWide,sum3600Length,excludedOnWall,clipItem};
+tiles1200Count,tiles600Count,minEdgeStrip,
+n3600,n1200,n600,n600Side,beamsInRoom,warnWide,sum3600Length,excludedOnWall,clipItem,insideRoom};
 }
 
 let currentLayout=null,currentView='2d',threeInitialized=false,rotated90=false,standardMode=false;
@@ -958,7 +971,7 @@ if (isTile1200) {
   // подрезанные куски ≤ половины плиты считаются по 0,5 (из одной плиты 2 куска)
   tilesCount = lay.tiles1200Count;
 } else {
-  tilesCount = lay.bcL * lay.bcW;
+  tilesCount = (lay.tiles600Count!=null) ? lay.tiles600Count : lay.bcL * lay.bcW;
 }
 
 const positionsX=[];
@@ -970,7 +983,11 @@ while(x<=L-HANGER_WALL_MAX){positionsX.push(x);x+=HANGER_SPACING;}
 const lx=L-HANGER_WALL_MAX;
 if(lx-positionsX[positionsX.length-1]>50) positionsX.push(lx);
 }
-const totalHangers=lay.beamsInRoom.length*positionsX.length;
+let totalHangers=lay.beamsInRoom.length*positionsX.length;
+if(roomPolygon && lay.insideRoom){ // непрямоугольное помещение: подвесы только в точках внутри контура
+  totalHangers=0;
+  for(const yb of lay.beamsInRoom) for(const xa of positionsX) if(lay.insideRoom(xa,yb)) totalHangers++;
+}
 const areaM2 = roomPolygon ? polyArea(roomPolygon)/1e6 : L_in*W_in/1e6;
 const perimeter = roomPolygon ? polyPerimeter(roomPolygon) : 2*(L_in+W_in);
 const wallAnglePieces=Math.ceil(perimeter/3000);
